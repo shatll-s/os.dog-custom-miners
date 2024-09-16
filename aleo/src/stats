@@ -22,10 +22,39 @@
 #		"coin":"NEXA"
 #	}
 
-algo="SHA256"
-miner="JettonGramGpuMiner"
+##!/usr/bin/env bash
+#source $MINER_DIR/$CUSTOM_MINER/h-manifest.conf
+#
+#algo='aleo'
+#version="3.0.3"
+#stats=""
+#unit="S/s"
+#khs=0
+#hs=()
+#temp=()
+#fan=()
+#numbers=()
+#
+#khs=$(cat /root/hive/miners/custom/aleominer/aleominer1.log |grep "Speed(S/s)" | awk 'END {print}'| awk '{print $3}')
+#khs=$(echo "scale=5; $khs / 1000" | bc)
+#
+#khs_num=$(echo "$khs" | jq -R . | jq -s 'map(tonumber)[0]')
+#
+#stats=$(jq -nc --argjson khs "$khs_num" \
+#	--arg hs_units "$unit" \
+#	--arg ver "$version" \
+#	--arg algo "$algo" \
+#	'{"khs":$khs, "hs_units":$hs_units, "ver":$ver, "algo":$algo}')
+#
+#
+#echo "$stats"
 
-LOG_FILE="/dog/log/jptr-miner.log"
+algo="zksnark"
+miner="aleominer"
+ver="3.0.3"
+
+LOG_FILE="/dog/log/aleominer.log"
+LOG_FILE="/dog/log/aleo-f2pool-miner.log"
 GPU_STATS="/run/dog/gpuStats"
 gpuCount=$(jq '.gpu | length' < "$GPU_STATS")
 
@@ -36,54 +65,29 @@ declare -a hr_data=( )
 for (( i=0; i < gpuCount; i++ )); do
   hr_data+=(0)
 done
-
-readarray -t speed_lines < <(tail -n 170 "$LOG_FILE" | grep "instant speed" | tail -n "$gpuCount")
-
 for (( i=0; i < gpuCount; i++ )); do
     busid=$(jq -r ".gpu[$i].b" < "$GPU_STATS")
-    echo "busid $busid"
-
     busid_json=$(jq ". += [\"$busid\"]" <<< "$busid_json")
-    echo "busid_json ${busid_json[@]}"
-
-    if [[ -n "${speed_lines[$i]}" ]]; then
-      echo "im in"
-      echo "#${speed_lines[$i]}#"
-        instant_speed=$(echo "${speed_lines[$i]}" | grep -oP 'instant speed: \K[0-9.]+(?= Mhash/s)')
-      echo "instant_speed $instant_speed"
-        # set hr_data only if instant_speed is greater than 0
-        if (( $(echo "$instant_speed > 0" | bc -l) )); then
-            hr_data[$i]=$instant_speed
-        fi
-    fi
-    echo loopa
 done
-echo "hr_data = ${hr_data[@]}"
 hr_json=$(printf '%s\n' "${hr_data[@]}" | jq -R . | jq -s .)
 
-# calculate total_hr
-totalHr=0
-for hr in "${hr_data[@]}"; do
-    totalHr=$(echo "$totalHr + $hr" | bc)
-done
-
-lastLine=$(tail -n 1 "$LOG_FILE" | sed 's/\x1b\[[0-9;]*m//g')
-total_share=$(echo "$lastLine" | awk '{print $7}')
+total_hr=$(tail -n 200 $LOG_FILE |grep "Speed(S/s)" | awk 'END {print}'| awk '{print $3}')
 
 data=$(
     jq -n \
         --arg algo "$algo" \
         --arg miner "$miner" \
+        --arg ver "$ver" \
         --argjson busid "$busid_json" \
         --argjson hr "$hr_json" \
-        --argjson total_share "$total_share" \
+        --argjson total_hr "$total_hr" \
     '{
         miner: $miner,
+        ver: $ver,
         algo: $algo,
-        total_hr: "'"$totalHr"'",
+        total_hr: $total_hr,
         busid: $busid,
         hr: $hr,
-        total_share: $total_share
     }'
 )
 
