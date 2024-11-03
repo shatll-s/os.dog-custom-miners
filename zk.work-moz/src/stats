@@ -1,4 +1,10 @@
 #!/bin/bash
+####################################################################################
+###
+### zkwork - Lumoz miner
+### os.dog integration: @osdog
+###
+####################################################################################
 
 #	example
 #
@@ -24,8 +30,8 @@
 
 algo="zksnark"
 miner="zkwork"
-LOG_FILE="/dog/log/zkwork.log"
-EXEC_FILE="aleo_prover"
+LOG_FILE="/dog/log/zkwork-moz.log"
+EXEC_FILE="moz_prover"
 GPU_STATS="/run/dog/gpuStats"
 gpuCount=$(jq '.gpu | length' < "$GPU_STATS")
 
