@@ -4,7 +4,7 @@
 ### racer — Universal GPU/CPU miner
 ### os.dog integration: @osdog
 ###
-### GPU selection: racer 0.4.8 has no -d/--devices flag. CUDA/Vulkan devices are
+### GPU selection: racer 0.5.2 has no -d/--devices flag. CUDA/Vulkan devices are
 ### filtered via the RACER_CUDA_DEVICES / RACER_VK_DEVICES env vars (comma-separated
 ### ordinals, e.g. "0,1"). We accept the os.dog "--devices" or the native "--gpus".
 ### API: HTTP server on --api-port; stats reads http://localhost:PORT/api/v1/status
@@ -34,7 +34,7 @@ REMAINING_ARGS=""
 parse_args "$ADDITION" devices gpus
 remainingAddition=$REMAINING_ARGS
 
-# GPU id list: accept os.dog "--devices" or native "--gpus". racer 0.4.8 selects
+# GPU id list: accept os.dog "--devices" or native "--gpus". racer 0.5.2 selects
 # devices via env vars (no -d flag), so export them for the CUDA/Vulkan backends.
 GPUS="$gpus"
 [[ -z "$GPUS" ]] && GPUS="$devices"
