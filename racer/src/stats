@@ -11,7 +11,7 @@
 # {
 #   "miner": "racer",
 #   "algo": "pearl",
-#   "ver": "0.5.2",
+#   "ver": "0.5.3",
 #   "online": 1711234567,              // unix timestamp when miner started
 #   "total_hr": "25345148",            // total hashrate (string, H/s)
 #   "total_share": "31",               // total accepted shares (string)
@@ -24,7 +24,7 @@
 #   "busid": {"0":"01","1":"02",...}   // per-GPU bus ID object (hex, lowercase)
 # }
 #
-# racer 0.5.2 API: GET http://localhost:<api_port>/api/v1/status
+# racer 0.5.3 API: GET http://localhost:<api_port>/api/v1/status
 #   .miner_version .uptime_seconds .algo .hashrate_total (H/s)
 #   .pool.shares_accepted .pool.shares_rejected
 #   .devices[].hashrate (H/s) .devices[].temp_c .devices[].fan_percent
