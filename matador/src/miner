@@ -1,0 +1,153 @@
+#!/bin/bash
+####################################################################################
+###
+### matador — BTX (MatMul PoW) GPU miner
+### https://github.com/vanities/matador-miner
+### os.dog integration: @osdog
+###
+### BTX = post-quantum Bitcoin Knots fork, matrix-multiply PoW (same coin as the
+### btx-dexbtx package, different miner). Wallet prefix btx1z…
+###
+### Architecture: multi-GPU is a PROCESS fan-out — matador launches one child per
+### card, each with its own pool connection, worker lane and status API. The API
+### ports are consecutive: api_port, api_port+1, … (stats probes them in order).
+###
+### profile mapping:
+###   .pool      -> --pool <url>   scheme kept: stratum+tcp:// (or bare host:port)
+###                                is plaintext, ssl:// / tls:// is TLS — they are
+###                                NOT interchangeable ports. Space/comma/semicolon
+###                                separated list => primary + failover chain.
+###   .template  -> <btx1…>[.<worker>]  first dot splits payout address from worker
+###                                (BTX bech32 addresses never contain a dot)
+###   .api_port  -> --api-port     base port of the status API
+###   .addition  -> extra matador flags, e.g.
+###       --devices 0,1    cards to mine on (alias: --gpus; default: ALL)
+###       --pool-pass x    stratum password (default x)
+###       --gpu-suffix     one worker row per card on the pool dashboard
+###                        (default: whole rig reports as a single worker)
+###       --backend hip    AMD/ROCm; NVIDIA/CUDA is auto-detected, no flag needed
+###       --clk-offset / --power-limit / --fan-pct   NVML tuning (needs root)
+###
+### DRIVER FLOOR: this build links CUDA 13, so it needs NVIDIA driver >= 580 —
+### on anything older the CUDA runtime never initializes and nonce/s stays 0 (the
+### miner says so on startup and keeps re-checking every 30s). Pre-Ampere cards
+### (GTX 10xx/16xx, RTX 20xx) are unsupported: upstream retired the legacy build
+### at v0.9.2 because the ENC_RC proof of work needs Ampere-or-newer tensor cores.
+###
+### Self-update is force-disabled: the os.dog package owns the install, a swapped
+### binary would break files.md5. To update, bump the package version.
+### Note: upstream takes a 1% time-based dev fee (~36s of each hour, logged).
+###
+####################################################################################
+
+cd `dirname $0`
+. ./utils.sh
+
+PROFILE="$1"
+if [[ -z "$PROFILE" || ! -f "$PROFILE" ]]; then
+    echo "Usage: ./miner /path/to/profile.json"
+    exit 1
+fi
+
+POOL=$(jq -r '.pool // empty' "$PROFILE")
+TEMPLATE=$(jq -r '.template // empty' "$PROFILE")
+API_PORT=$(jq -r '.api_port // 45545' "$PROFILE")
+ADDITION=$(jq -r '.addition // empty' "$PROFILE")
+
+LOG="/var/log/osdog/miners/matador.log"
+mkdir -p /var/log/osdog/miners
+
+ADDITION="${ADDITION%%#*}"
+REMAINING_ARGS=""
+parse_args "$ADDITION" devices gpus
+remainingAddition=$REMAINING_ARGS
+
+# GPU id list: accept the os.dog "--devices" or the native "--gpus". Left empty,
+# matador auto-detects and mines on every card.
+GPULIST="$gpus"
+[[ -z "$GPULIST" ]] && GPULIST="$devices"
+GPULIST="${GPULIST//[[:space:]]/}"
+
+# Stable GPU index <-> PCI bus mapping, so "--devices 0,1" means the same cards
+# os.dog numbers 0,1 (matches the busid map stats reports).
+export CUDA_DEVICE_ORDER=PCI_BUS_ID
+
+# How many status API ports the fan-out will claim (one per card).
+if [[ -n "$GPULIST" ]]; then
+    IFS=',' read -ra _gpuarr <<< "$GPULIST"
+    GPU_COUNT=${#_gpuarr[@]}
+else
+    GPU_COUNT=$(nvidia-smi --query-gpu=index --format=csv,noheader 2>/dev/null | wc -l)
+fi
+[[ "$GPU_COUNT" -lt 1 ]] && GPU_COUNT=1
+
+# Wallet template: "<address>" or "<address>.<worker>".
+WALLET="${TEMPLATE%%.*}"
+WORKER="${TEMPLATE#*.}"
+[[ "$WORKER" == "$TEMPLATE" ]] && WORKER=""
+
+if [[ -z "$WALLET" ]]; then
+    echo "> ERROR: no payout address in profile template (expected btx1…[.worker])"
+    exit 1
+fi
+
+echo "> additional args: $ADDITION"
+echo "> remaining args: $remainingAddition"
+
+echo "> Starting matador"
+echo "> Pool: $POOL"
+echo "> Wallet: $WALLET"
+echo "> Worker: $WORKER"
+echo "> Algo: btx"
+echo "> GPUs: ${GPULIST:-all}"
+echo "> API Port: $API_PORT (+$((GPU_COUNT - 1)) for the per-GPU children)"
+
+# One port per card in the fan-out.
+for ((i = 0; i < GPU_COUNT; i++)); do
+    free_port $((API_PORT + i))
+done
+
+# --- glibc compatibility -------------------------------------------------------
+# The release binary is built on Ubuntu 22.04 and needs glibc >= 2.34 (where
+# pthread/dl/sem were merged into libc); on an older host the loader refuses it
+# outright with `libc.so.6: version GLIBC_2.34 not found`. runtime/ carries a
+# matching glibc (plus libnss_*/libresolv — glibc dlopens those at resolve time
+# and a mismatch breaks DNS, which for a miner means it never reaches the pool)
+# and we launch through it ONLY when the host's own glibc is too old.
+LOADER=""
+GLIBC_MIN=2.34
+host_glibc=$(ldd --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+$')
+if [[ -n "$host_glibc" && -x ./runtime/ld-linux-x86-64.so.2 ]]; then
+    older=$(printf '%s\n%s\n' "$host_glibc" "$GLIBC_MIN" | sort -V | head -1)
+    if [[ "$older" == "$host_glibc" && "$host_glibc" != "$GLIBC_MIN" ]]; then
+        echo "> host glibc $host_glibc is older than $GLIBC_MIN: using the bundled runtime"
+        LOADER="./runtime/ld-linux-x86-64.so.2 --library-path ./runtime:/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu:/usr/local/lib"
+    fi
+fi
+
+batch="./matador-miner --mode pool"
+[[ -n "$LOADER" ]] && batch="$LOADER $batch"
+
+# Pool URL(s), scheme intact — the miner strips a plaintext scheme itself and
+# reads TLS off ssl:// / tls:// / stratum+ssl:// / stratum+tls://, so stripping
+# it here would silently downgrade a TLS pool to plaintext.
+POOLS="${POOL//;/ }"
+POOLS="${POOLS//,/ }"
+for u in $POOLS; do
+    [[ -z "$u" ]] && continue
+    batch+=" --pool $u"
+done
+
+batch+=" --payoutaddress $WALLET"
+[[ -n "$WORKER" ]] && batch+=" --worker $WORKER"
+batch+=" --api-port $API_PORT"
+[[ -n "$GPULIST" ]] && batch+=" --gpus $GPULIST"
+
+# The package owns the binary: never let it replace itself on the rig.
+batch+=" --no-auto-update"
+
+# Extra args flow through last so they win over the defaults above.
+[[ -n "$remainingAddition" ]] && batch+=" $remainingAddition"
+
+echo "$batch"
+unbuffer $batch 2>&1 | tee $LOG
