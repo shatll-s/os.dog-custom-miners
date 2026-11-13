@@ -1,0 +1,91 @@
+#!/bin/bash
+####################################################################################
+###
+### MH-Miner stats, from its log (it has no API), read as MH's own launcher
+### reads it (run.py, telemetry.py):
+###   every card's line starts "[GPU N]";
+###   Pearl: the card's rate is the growth of "[MHRATE] elapsed=E work=W" over
+###     the last 60 s of its own clock (H/s);
+###   Quantus: "[INFO] QTC X MH/s … shares accepted A rejected R";
+###   "[MHTELEMETRY] uuid, pci.bus_id, …" names the card's PCI bus;
+###   "[INFO] Share accepted id=" / "[WARN] Share rejected:" are the shares
+###     (not the developer fee's "Donation Share …").
+### A log silent for 90 s is a miner that does not mine: no stats.
+### os.dog integration: @osdog
+###
+####################################################################################
+
+cd `dirname $0`
+
+LOG="/var/log/osdog/miners/mhminer.log"
+[[ -f "$LOG" ]] || exit 1
+(( $(date +%s) - $(stat -c %Y "$LOG") > 90 )) && exit 1
+
+# The miner process: the algorithm it runs (its command line) and its uptime
+algo=pearlhash
+online=""
+pid=$(pgrep -f "^./mhminer --mine" | head -1)
+if [[ -n "$pid" ]]; then
+    [[ "$(ps -o args= -p "$pid" 2>/dev/null)" == *"--algo quantus"* ]] && algo=quantus
+    et=$(ps -p "$pid" -o etimes= 2>/dev/null | tr -d ' ')
+    [[ "$et" =~ ^[0-9]+$ ]] && online=$(( $(date +%s) - et ))
+fi
+
+# The cards in PCI bus order, for a card whose telemetry has not come yet
+order=$(nvidia-smi --query-gpu=pci.bus_id --format=csv,noheader 2>/dev/null | awk -F: '{print tolower($2)}' | paste -sd, -)
+
+tail -n 20000 "$LOG" | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | awk -v order="$order" -v algo="$algo" '
+function busof(pci,   a, n) { gsub(/ /, "", pci); n = split(pci, a, ":"); return n >= 2 ? tolower(a[n-1]) : "" }
+/^\[GPU [0-9]+\]/ {
+    match($0, /^\[GPU [0-9]+\]/); g = substr($0, 6, RLENGTH - 6) + 0
+    if (!(g in seen)) { seen[g] = 1; if (g > maxg) maxg = g }
+    if (match($0, /\[MHRATE\] elapsed=[0-9.]+ work=[0-9]+/)) {
+        s = substr($0, RSTART, RLENGTH); split(s, p, /[= ]/)
+        e = p[3] + 0; w = p[5] + 0
+        # the counter started anew (the miner restarted the card): from here
+        if (cnt[g] && (e <= E[g, cnt[g]] || w < W[g, cnt[g]])) cnt[g] = 0
+        cnt[g]++; E[g, cnt[g]] = e; W[g, cnt[g]] = w
+    }
+    if (match($0, /\[INFO\] QTC [0-9.]+ MH\/s/)) {
+        s = substr($0, RSTART, RLENGTH); split(s, p, " "); qtc[g] = p[3] * 1000000
+        if (match($0, /shares accepted [0-9]+ rejected [0-9]+/)) {
+            s = substr($0, RSTART, RLENGTH); split(s, p, " "); qa[g] = p[3] + 0; qr[g] = p[5] + 0; qs[g] = 1
+        }
+    }
+    if (index($0, "[MHTELEMETRY] ")) {
+        split(substr($0, index($0, "[MHTELEMETRY] ") + 14), f, ",")
+        b = busof(f[2]); if (b != "") bus[g] = b
+    }
+    if (index($0, "Donation Share")) next
+    if (index($0, "[INFO] Share accepted id=")) acc[g]++
+    if (index($0, "Share rejected:")) rej[g]++
+}
+END {
+    split(order, ord, ",")
+    total = 0; ta = 0; tr = 0; hr = ""; ac = ""; rj = ""; bs = ""; i = 0
+    for (g = 0; g <= maxg; g++) {
+        if (!(g in seen)) continue
+        r = 0
+        if (algo == "quantus") {
+            r = int(qtc[g])
+            if (qs[g]) { acc[g] = qa[g]; rej[g] = qr[g] }
+        } else if ((n = cnt[g]) >= 2) {
+            k = 1
+            for (j = n - 1; j >= 1; j--) if (E[g, n] - E[g, j] >= 60) { k = j; break }
+            d = E[g, n] - E[g, k]; if (d > 0) r = int((W[g, n] - W[g, k]) / d)
+        }
+        total += r; ta += acc[g]; tr += rej[g]
+        hr = hr (i ? "," : "") r
+        ac = ac (i ? "," : "") (acc[g] + 0)
+        rj = rj (i ? "," : "") (rej[g] + 0)
+        b = (g in bus) ? bus[g] : ((g + 1) in ord ? ord[g + 1] : sprintf("%02x", g))
+        bs = bs (i ? "," : "") "\"" i "\":\"" b "\""
+        i++
+    }
+    printf "{\"miner\":\"mhminer\",\"algo\":\"%s\",\"ver\":\"0.1.1\",\"total_hr\":\"%.0f\",\"total_share\":\"%d\",\"total_badshare\":\"%d\",\"hr\":[%s],\"share\":[%s],\"badshare\":[%s],\"busid\":{%s}", algo, total, ta, tr, hr, ac, rj, bs
+}' > /tmp/.mhminer-stats.$$ || { rm -f /tmp/.mhminer-stats.$$; exit 1; }
+
+[[ -n "$online" ]] && printf ',"online":"%d"' "$online" >> /tmp/.mhminer-stats.$$
+echo "}" >> /tmp/.mhminer-stats.$$
+jq -c . /tmp/.mhminer-stats.$$ 2>/dev/null || { rm -f /tmp/.mhminer-stats.$$; exit 1; }
+rm -f /tmp/.mhminer-stats.$$

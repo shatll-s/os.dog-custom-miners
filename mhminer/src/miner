@@ -1,0 +1,126 @@
+#!/bin/bash
+####################################################################################
+###
+### MH-Miner (MH-Miner-Official): Pearl and Quantus on NVIDIA
+### os.dog integration: @osdog
+###
+### The miner binary itself, set up as MH's own HiveOS launcher (run.py) sets
+### it up: its GPU profile in the environment (pearl-profile.json for Pearl,
+### profile.json for Quantus), the dev-fee state in RAM, the cards in PCI bus
+### order, no CUDA cache.
+###
+### Algorithm: `--algo pearl|quantus` in .addition; without it the profile's
+### algorithm decides (quantus: Quantus, anything else: Pearl).
+### Pools: the first of the profile's list is the pool, the second the backup;
+### ssl:// and tls:// are stratum+ssl://, a bare host:port is stratum+tcp://
+### (Kryptex 8048/8049: TLS). Wallet template ADDRESS.WORKER is split into
+### --wallet and --worker. Protocol v2 for Kryptex, Pearl Fortune and Peryn
+### (Pearl), plain for the other pools, as MH's h-config.sh decides it;
+### `--protocol v2|plain` in .addition says it outright.
+### The rest of .addition goes to the miner as it is: --cclk --coff --mclk --moff
+### --pl, its tuner (--uv / --uv-medium / --uv-hard [ids], --uv-loss N,
+### --pl-tune, --uv-reset [ids]), --kernel 1|2|3, --gpu-temp-stop/--gpu-temp-start.
+###
+####################################################################################
+
+cd `dirname $0`
+. ./utils.sh
+
+PROFILE="$1"
+if [[ -z "$PROFILE" || ! -f "$PROFILE" ]]; then
+    echo "Usage: ./miner /path/to/profile.json"
+    exit 1
+fi
+
+POOL=$(jq -r '.pool // empty' "$PROFILE")
+TEMPLATE=$(jq -r '.template // empty' "$PROFILE")
+PASS=$(jq -r '.pass // empty' "$PROFILE")
+PROFILE_ALGO=$(jq -r '.algo // empty' "$PROFILE")
+ADDITION=$(jq -r '.addition // empty' "$PROFILE")
+ADDITION="${ADDITION%%#*}"
+
+LOG="/var/log/osdog/miners/mhminer.log"
+mkdir -p /var/log/osdog/miners
+
+REMAINING_ARGS=""
+parse_args "$ADDITION" algo protocol
+remainingAddition=$REMAINING_ARGS
+if [[ -z "$algo" ]]; then
+    [[ "${PROFILE_ALGO,,}" == *quantus* ]] && algo=quantus || algo=pearl
+fi
+if [[ "$algo" != "pearl" && "$algo" != "quantus" ]]; then
+    echo "> MH-Miner here mines pearl or quantus, not \"$algo\""
+    exit 1
+fi
+
+# A pool as the miner takes it: stratum+tcp:// or stratum+ssl://
+norm_pool() {
+    local p="${1// /}"
+    [[ -z "$p" ]] && return
+    shopt -s nocasematch
+    if [[ "$p" =~ ^(stratum\+)?(ssl|tls):// ]]; then
+        p="stratum+ssl://${p#*://}"
+    elif [[ "$p" != *://* ]]; then
+        if [[ "$p" =~ \.kryptex\.network:(8048|8049)$ ]]; then p="stratum+ssl://$p"; else p="stratum+tcp://$p"; fi
+    fi
+    shopt -u nocasematch
+    echo "$p"
+}
+host_of() { local h="${1#*://}"; h="${h%%/*}"; echo "${h%:*}" | tr '[:upper:]' '[:lower:]'; }
+
+pool=$(norm_pool "${POOL%%,*}")
+backup=""
+[[ "$POOL" == *,* ]] && backup=$(norm_pool "$(echo "${POOL#*,}" | cut -d, -f1)")
+if [[ "$pool" != stratum+tcp://* && "$pool" != stratum+ssl://* ]]; then
+    echo "> The pool must be stratum+tcp:// or stratum+ssl:// (it is \"$pool\")"
+    exit 1
+fi
+
+wallet=${TEMPLATE%%.*}
+worker=${TEMPLATE#*.}
+[[ "$worker" == "$TEMPLATE" || -z "$worker" ]] && worker=$(hostname)
+
+if [[ -z "$protocol" ]]; then
+    host=$(host_of "$pool")
+    protocol=plain
+    if [[ "$host" == *.kryptex.network || "$host" == global.pearlfortune.org || "$host" == jp.pearlfortune.org ]] ||
+       [[ "$algo" == "pearl" && "$host" == *.peryn.ai ]]; then
+        protocol=v2
+    fi
+fi
+
+# The environment MH's launcher gives the miner (run.py)
+for v in $(env | grep -o '^MH_[A-Za-z0-9_]*'); do unset "$v"; done
+gpu_profile=profile.json
+[[ "$algo" == "pearl" && -f pearl-profile.json ]] && gpu_profile=pearl-profile.json
+while IFS='=' read -r key value; do
+    [[ "$key" =~ ^MH_[A-Za-z0-9_]+$ ]] && export "$key=$value"
+done < <(jq -r 'to_entries[] | "\(.key)=\(.value)"' "$gpu_profile")
+export MH_FEE_STATE_MEMORY=1
+export MH_FEE_STATE_DIR="/dev/shm/mhminer-fee-$(id -u)"
+export CUDA_DEVICE_ORDER=PCI_BUS_ID
+export CUDA_CACHE_DISABLE=1
+export SSL_CERT_FILE="$PWD/cacert.pem"
+
+driver=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | sort -V | head -1 | cut -d. -f1)
+if [[ "$driver" =~ ^[0-9]+$ && "$driver" -lt 550 ]]; then
+    echo "> NVIDIA driver $driver is too old: MH-Miner needs 550 or newer"
+    exit 1
+fi
+
+batch="./mhminer --mine"
+[[ -n "$backup" ]] && batch+=" --backup-pool $backup"
+if [[ "$algo" == "quantus" ]]; then
+    batch+=" --algo quantus"
+else
+    batch+=" --streamed --protocol $protocol"
+fi
+[[ -n "$PASS" && "$PASS" != "x" ]] && batch+=" --pass $PASS"
+[[ -n "$remainingAddition" ]] && batch+=" $remainingAddition"
+batch+=" --pool $pool --wallet $wallet --worker $worker --device all --seconds 0"
+
+echo "> Starting MH-Miner ($algo): $batch"
+# Into a pipe, not a terminal: on a terminal the miner draws its own table and
+# prints none of the "[MHRATE]" / "[MHTELEMETRY]" lines the stats read (MH's
+# launcher runs it the same way). It flushes its output itself.
+$batch 2>&1 | tee $LOG
