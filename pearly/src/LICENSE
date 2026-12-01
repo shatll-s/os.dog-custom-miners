@@ -1,0 +1,79 @@
+Pearly End User Licence Agreement
+
+Copyright (c) 2026 The Pearly Developers ("Licensor"). All rights reserved.
+
+Pearly (the "Software") is licensed, not sold. By downloading, installing or
+running the Software you ("you") agree to this agreement. If you do not agree,
+do not use the Software and delete all copies.
+
+1. Licence
+Licensor grants you a personal, non-exclusive, non-transferable, revocable
+licence to install and run the Software, in binary form only, on Apple silicon
+computers that you own or control, for the purpose of mining Pearl (PRL) and
+Ycash (YEC).
+
+2. Restrictions
+Except where applicable law expressly permits it despite this agreement, you
+may not:
+  (a) copy, distribute, sell, rent, lend, sublicense or otherwise make the
+      Software available to any third party;
+  (b) modify, adapt, translate or create derivative works of the Software;
+  (c) reverse engineer, decompile, disassemble or otherwise attempt to derive
+      the source code of the Software;
+  (d) remove, disable, alter or circumvent the developer fees described in
+      section 3, or remove or alter any copyright, licence or other notice in
+      or accompanying the Software.
+
+3. Developer fees
+The Software mines a developer fee of 2% for each coin, for Licensor's
+address, over a second connection to the same pool you configure:
+  - Pearl: one GPU launch in every fifty is mined for Licensor's Pearl
+    address.
+  - Ycash: about 72 seconds of each hour of mining (2% of the GPU time) is
+    mined for Licensor's Ycash address.
+The fees are stated in the Software's settings and startup banner, and the
+fee's work is logged as it is mined. By using the Software you consent to
+these fees.
+
+4. Third-party components
+The Software incorporates third-party open-source components listed in the
+accompanying THIRD_PARTY_NOTICES.md. Those components are governed by their
+own licences, which are reproduced there, and nothing in this agreement limits
+the rights those licences grant you for those components. Pearl and Ycash
+are separate networks and protocols not controlled by Licensor.
+
+5. Updates
+Licensor may, but is not obliged to, provide updated versions of the Software.
+Updates are subject to this agreement unless they come with a different one.
+
+6. No warranty
+THE SOFTWARE IS PROVIDED "AS IS" WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NON-INFRINGEMENT. Licensor does not warrant that the Software will
+be error-free, that any mining pool or network will accept its work, or that
+you will earn any amount of Pearl, Ycash or other value. Mining uses your
+hardware at sustained load and consumes electricity; you are responsible for
+those costs and for any resulting wear, and for compliance with laws that
+apply to you, including tax and energy regulations.
+
+7. Limitation of liability
+TO THE FULLEST EXTENT PERMITTED BY LAW, LICENSOR SHALL NOT BE LIABLE FOR ANY
+INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR PUNITIVE DAMAGES, OR FOR ANY
+LOSS OF PROFITS, REVENUE, DATA, CRYPTOCURRENCY OR HARDWARE, ARISING OUT OF OR
+RELATING TO THE SOFTWARE OR THIS AGREEMENT, HOWEVER CAUSED. LICENSOR'S TOTAL
+LIABILITY SHALL NOT EXCEED THE AMOUNT YOU PAID FOR THE SOFTWARE, WHICH IS ZERO.
+
+8. Termination
+This agreement ends automatically if you breach it. On termination you must
+stop using the Software and delete all copies. Sections 4, 6, 7 and 9 survive.
+
+9. General
+This agreement is governed by the laws of the State of California, USA,
+excluding its conflict-of-laws rules. The United Nations Convention on
+Contracts for the International Sale of Goods does not apply. The state and
+federal courts located in California have exclusive jurisdiction over any
+dispute arising out of or relating to this agreement or the Software, and you
+and Licensor consent to their jurisdiction. If any provision is held
+unenforceable, the rest remains in effect. This is the entire agreement
+between you and Licensor regarding the Software and supersedes any prior
+understanding.

@@ -1,0 +1,19 @@
+{
+  "schema": "pearly_hiveos_package_v1",
+  "version": "2.0.4",
+  "source_commit": "d3dd902eca4baa33ea264b1dc8dfc30b5e651512",
+  "binary_sha256": "6c12f581ba6c1f98ad9ec8248b2eccc88ae148abb4779a92e722cbbd32d8a06e",
+  "platform": "linux-x86_64",
+  "files": {
+    "h-config.sh": "8b71557d10b2ccbaad893ff31d3c298dd342027e888181a62cf5b02f454a4842",
+    "h-run.sh": "f71bf5012141b26b45732f9ff10d11209a272145b2f083e1ed058df5ba7cb138",
+    "h-stats.sh": "b7cd97c84a7eed2320a5e8bee95b4fbdf7cf94ae1984604bb56b105421bce20d",
+    "h-stop.sh": "a7e189ef5984981f5880ae07c5503e2986a6d0e789897660a9950aeadd41ffdf",
+    "h-manifest.conf": "d7e682e33f156da2b7c10f3d9826c0b5c996deca63dbd01bcf484beb2c17f36f",
+    "hive.py": "3cd60e935fe1ea09d57c22e56f57fbecd4064dbfcd3797fc06a33cc852257732",
+    "pearly": "6c12f581ba6c1f98ad9ec8248b2eccc88ae148abb4779a92e722cbbd32d8a06e",
+    "README.md": "0eaaeac4fe9c70e7dd02f55c5ec029111f446d9a475c0f17ceb986db66a1767d",
+    "LICENSE": "51d36be832415ee94a2c8f6ee4a73e2e10d5e0f9cb6e542714967e7db53ae176",
+    "THIRD_PARTY_NOTICES.md": "41c95f04865d1f2dcbace115b7b19e4dffc818ea28b15fb50a12142962d77bf3"
+  }
+}

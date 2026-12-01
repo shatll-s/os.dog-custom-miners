@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "$0")"
+
+PROFILE="${1:-}"
+if [[ -z "$PROFILE" || ! -f "$PROFILE" ]]; then
+    echo "Usage: ./stats /path/to/profile.json" >&2
+    exit 1
+fi
+
+LOGDIR="/var/log/osdog/miners"
+CONFIG="$LOGDIR/.pearly-osdog.json"
+[[ -f "$CONFIG" ]] || exit 1
+
+status="$(python3 -B ./hive.py stats --config "$CONFIG")"
+[[ "$(jq -r '.stats // empty' <<< "$status")" != "" ]] || exit 1
+
+gpu_count="$(jq -r '.stats.hs | length' <<< "$status")"
+share_json="$(jq -nc --argjson n "$gpu_count" '[range($n) | 0]')"
+
+busid_json='{}'
+busid_count="$(jq -r '.stats.bus_numbers | length' <<< "$status")"
+for ((i=0; i<busid_count; i++)); do
+    bus_number="$(jq -r ".stats.bus_numbers[$i]" <<< "$status")"
+    printf -v bus_hex '%02x' "$bus_number"
+    busid_json="$(jq -c --arg key "$i" --arg value "$bus_hex" '. + {($key): $value}' <<< "$busid_json")"
+done
+
+online="$(cat /tmp/pearly-osdog.start 2>/dev/null || true)"
+[[ -n "$online" ]] || online="$(($(date +%s) - $(jq -r '.stats.uptime // 0' <<< "$status")))"
+
+miner_json="$(jq -nc \
+    --argjson status "$status" \
+    --argjson busid "$busid_json" \
+    --argjson share "$share_json" \
+    --arg online "$online" \
+    '{
+        miner: "pearly",
+        algo: $status.stats.algo,
+        ver: $status.stats.ver,
+        online: $online,
+        total_hr: (([$status.stats.hs[]] | add // 0) | tostring),
+        total_share: (($status.stats.ar[0] // 0) | tostring),
+        total_badshare: (($status.stats.ar[1] // 0) | tostring),
+        hr: $status.stats.hs,
+        share: $share,
+        badshare: $share,
+        busid: $busid
+    }')"
+
+if [[ "$(jq '[.stats.temp[]? | select(type == "number" and . > 0)] | length' <<< "$status")" -gt 0 ]]; then
+    temp_json="$(jq -c '[.stats.temp[] | . // 0]' <<< "$status")"
+    miner_json="$(jq -c --argjson temp "$temp_json" '. + {temp: $temp}' <<< "$miner_json")"
+fi
+if [[ "$(jq '[.stats.fan[]? | select(type == "number" and . > 0)] | length' <<< "$status")" -gt 0 ]]; then
+    fan_json="$(jq -c '[.stats.fan[] | . // 0]' <<< "$status")"
+    miner_json="$(jq -c --argjson fan "$fan_json" '. + {fan: $fan}' <<< "$miner_json")"
+fi
+
+echo "$miner_json" | jq -c '.'

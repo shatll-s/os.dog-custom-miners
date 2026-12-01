@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "$0")"
+
+PROFILE="${1:-}"
+if [[ -z "$PROFILE" || ! -f "$PROFILE" ]]; then
+    echo "Usage: ./miner /path/to/profile.json" >&2
+    exit 1
+fi
+
+POOL="$(jq -r '.pool // empty' "$PROFILE")"
+[[ -n "$POOL" ]] || { echo "No pool URL in profile" >&2; exit 1; }
+if [[ "$POOL" == *,* ]]; then
+    echo "Pearly os.dog adapter accepts one pool URL; remove the comma-separated failover list" >&2
+    exit 1
+fi
+
+LOGDIR="/var/log/osdog/miners"
+mkdir -p "$LOGDIR"
+CONFIG="$LOGDIR/.pearly-osdog.json"
+
+# os.dog supplies miner options in `addition` and the pool in `pool`.
+# osdog.py extracts -a/--algo and maps the remaining profile into Pearly's
+# official HiveOS runtime configuration.
+python3 -B ./osdog.py configure --config "$CONFIG" --profile "$PROFILE" --pool "$POOL"
+date +%s > /tmp/pearly-osdog.start
+
+export CUSTOM_CONFIG_FILENAME="$CONFIG"
+export CUSTOM_LOG_BASENAME="$LOGDIR/pearly"
+exec ./h-run.sh

@@ -32,6 +32,8 @@ Collection of custom miners for various cryptocurrency and blockchain projects.
 
 **Nock** `https://raw.githubusercontent.com/shatll-s/os.dog-custom-miners/main/nock/nock-0.6.tar.gz`
 
+**Pearly (Pearl / Ycash)** `https://raw.githubusercontent.com/shatll-s/os.dog-custom-miners/main/pearly/pearly-2.0.4a.tar.gz`
+
 **Orion** `https://raw.githubusercontent.com/shatll-s/os.dog-custom-miners/main/orion/orion-0.3.tar.gz`
 
 **Qubic** `https://raw.githubusercontent.com/shatll-s/os.dog-custom-miners/main/qubic/qubic-miner-2.2.1.0.tar.gz`
