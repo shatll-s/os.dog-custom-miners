@@ -10,7 +10,9 @@ Collection of custom miners for os.dog.
 
 **MH Miner** `https://raw.githubusercontent.com/shatll-s/os.dog-custom-miners/main/mhminer/mhminer-0.1.1.tar.gz`
 
-**Pearly (Pearl / Ycash)** `https://raw.githubusercontent.com/shatll-s/os.dog-custom-miners/main/pearly/pearly-2.0.4a.tar.gz`
+**Pearly (Pearl / Ycash)** `https://raw.githubusercontent.com/shatll-s/os.dog-custom-miners/main/pearly/pearly-2.0.5.tar.gz`
+
+See Pearly's upstream `README.md` and the local [HiveOS adapter notes](pearly/src/HIVEOS_ADAPTER.md).
 
 **Racer** `https://raw.githubusercontent.com/shatll-s/os.dog-custom-miners/main/racer/racer-0.5.3.tar.gz`
 

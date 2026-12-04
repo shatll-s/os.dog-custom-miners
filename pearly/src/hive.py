@@ -166,6 +166,8 @@ def parent_guard(parent):
     # ask only its own child to stop; the rig then drains its worker pipes.
     def prepare():
         libc = ctypes.CDLL(None, use_errno=True)
+        # The wrapper turns a hangup into a graceful TERM for both engines.
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
         if libc.prctl(1, signal.SIGTERM, 0, 0, 0) != 0 or os.getppid() != parent:
             os._exit(125)
     return prepare
@@ -245,7 +247,7 @@ def run(config, binary, log):
                         port = free_port([c['port'] for c in state['children']])
                         argv = [*argv, '--api-port', str(port)]
                     child = sp.Popen([str(binary), *argv], env=childenv, stdout=sp.PIPE, stderr=sp.STDOUT,
-                                     start_new_session=True, preexec_fn=parent_guard(os.getpid()))
+                                     preexec_fn=parent_guard(os.getpid()))
                     children.append(child)
                     identity = dict(pid=child.pid, start=process_start(child.pid), port=port,
                                     device=device['device'] if device else None)

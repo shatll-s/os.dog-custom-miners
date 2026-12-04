@@ -1,6 +1,6 @@
 # Third-party notices
 
-`pearly` 2.0.4 statically links the Rust crates and C/C++ libraries below. Each is used under its own licence; the full licence texts follow the tables.
+`pearly` 2.0.5 statically links the Rust crates and C/C++ libraries below. Each is used under its own licence; the full licence texts follow the tables.
 
 | Crate | Version | Licence | Source |
 |---|---|---|---|

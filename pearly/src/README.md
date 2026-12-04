@@ -1,11 +1,9 @@
 # Pearly on HiveOS
 
-Use the custom-miner package `pearly-2.0.4.tar.gz`. It contains the same protected
-Linux executable as the normal Linux download, plus HiveOS configuration,
-statistics and lifecycle adapters. Requires an NVIDIA rig, HiveOS on Ubuntu 22.04
-or newer (glibc 2.34 or newer), Python 3 and jq. Older Ubuntu 18.04/20.04 images
-need an OS upgrade. See the Linux package’s `MANIFEST.json` for the GPU models and NVIDIA drivers
-tested with this release.
+The custom-miner package contains the same protected executable as the Linux
+download, plus HiveOS configuration, statistics and lifecycle adapters. It
+requires an NVIDIA rig, Python 3 and jq. The 2.0.5 build targets Ubuntu 20.04 and glibc 2.31.
+See the Linux package’s `MANIFEST.json` for its tested GPU models and drivers.
 
 ## Flight sheet
 
@@ -15,7 +13,7 @@ In **Setup Miner Config**, enter:
 | Field | Pearl | Ycash |
 | --- | --- | --- |
 | Miner name | `pearly` | `pearly` |
-| Installation URL | Direct URL to `pearly-2.0.4.tar.gz` from the Pearly release | Same package |
+| Installation URL | Direct URL to `pearly-2.0.5.tar.gz` from the Pearly release | Same package |
 | Hash algorithm | `pearlhash` | `equihash192` |
 | Wallet and worker template | `%WAL%.%WORKER_NAME%` | `%WAL%.%WORKER_NAME%` |
 | Pool URL | Your pool's `stratum+ssl://HOST:PORT` | Your pool's `stratum+ssl://HOST:PORT` |
@@ -66,6 +64,9 @@ is terminated unexpectedly, its owned mining processes receive TERM. A new start
 refuses to overlap a previous miner still cleaning up. The adapter never
 force-kills GPU workers; a hung driver still needs operator recovery. The
 `h-stop.sh` callback can also request this graceful stop directly.
+
+Mining processes inherit the wrapper’s process group. A rig manager can send a brief `SIGSTOP` and then `SIGCONT` to that
+group to pause and resume every selected card.
 
 There is a 2% developer fee.
 
